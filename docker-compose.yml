@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgis/postgis:17-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: travelcrew
+      POSTGRES_USER: travelcrew
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-travelcrew_dev_password}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/init.sql:/docker-entrypoint-initdb.d/20-init.sql:ro
+      - ./infra/001_trip_plan_versions.sql:/docker-entrypoint-initdb.d/21-trip-plan-versions.sql:ro
+      - ./infra/002_profiles.sql:/docker-entrypoint-initdb.d/22-profiles.sql:ro
+      - ./infra/003_trip_variant_choices.sql:/docker-entrypoint-initdb.d/23-trip-variant-choices.sql:ro
+      - ./infra/004_accounts.sql:/docker-entrypoint-initdb.d/24-accounts.sql:ro
+      - ./infra/record_bootstrap.sql:/docker-entrypoint-initdb.d/25-record-bootstrap.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U travelcrew -d travelcrew"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+volumes:
+  postgres_data:

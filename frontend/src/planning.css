@@ -1,0 +1,90 @@
+.workspace-nav { margin: 18px 0 24px; }
+.nav-segment {
+  display: inline-flex; gap: 4px; padding: 4px; max-width: 100%;
+  background: #edf3fc; border: 1px solid #dce8f5; border-radius: 15px;
+}
+.nav-segment button {
+  min-height: 42px; padding: 9px 17px; border: 0; border-radius: 10px;
+  background: transparent; color: #405f80; font-size: 14px; font-weight: 750;
+}
+.nav-segment button:hover:not(:disabled) { background: #dfeefa; }
+.nav-segment button[aria-current="page"], .nav-segment button[aria-pressed="true"],
+.account-primary {
+  color: #fff; background: linear-gradient(120deg, #176dca, #2376c5);
+  box-shadow: 0 4px 10px #287bc629;
+}
+.nav-segment button[aria-current="page"]:hover, .nav-segment button[aria-pressed="true"]:hover,
+.account-primary:hover:not(:disabled) { filter: brightness(.93); }
+.nav-segment button:focus-visible, .account-primary:focus-visible, .account-secondary:focus-visible {
+  outline: 3px solid #3587da; outline-offset: 3px;
+}
+.account-primary, .account-secondary {
+  min-height: 43px; padding: 10px 16px; border-radius: 11px; font-weight: 750; font-size: 14px;
+}
+.account-primary { border: 0; }
+.account-secondary { color: #1b5e9f; background: #edf5ff; border: 1px solid #d6e7fb; }
+.account-secondary:hover:not(:disabled) { background: #dfefff; }
+.account-access { max-width: 460px; margin: 44px auto; }
+.account-access h1, .profile-heading h1 { margin: 0; color: #172f4f; letter-spacing: -.035em; }
+.account-access > p, .profile-heading p { color: #536b85; margin: 8px 0 20px; line-height: 1.55; }
+.account-switch { width: 100%; margin-bottom: 18px; }
+.account-switch button { flex: 1; }
+.account-form { display: grid; gap: 14px; }
+.account-form label, .profile-form label { color: #344961; font-size: 13px; font-weight: 700; }
+.account-form label { display: grid; gap: 6px; }
+.account-form input, .profile-form input {
+  width: 100%; padding: 11px 13px; border: 1px solid #d4dfea; border-radius: 10px; color: #263e56;
+}
+.account-form input:focus, .profile-form input:focus {
+  outline: none; border-color: #3d8be0; box-shadow: 0 0 0 3px #3d8be01e;
+}
+.account-form small { color: #536b85; }
+.profile-heading { display: flex; justify-content: space-between; align-items: start; gap: 14px; flex-wrap: wrap; }
+.save-plan-button { justify-self: start; }
+.variant-card { background: white; color: #163652; border: 1px solid #cbdce7; }
+.variant-card[aria-pressed="true"] { border-color: #176564; background: #e3f4ef; color: #123e3d; }
+.profile-page, .profile-list, .profile-grid, .itinerary-grid { display: grid; gap: 16px; }
+.profile-grid, .itinerary-grid, .comparison-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.profile-form, .plan-actions { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+.profile-form label, .plan-actions label { display: grid; gap: 4px; }
+.profile-list { padding: 0; list-style: none; }
+.profile-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #e1eaf0; }
+.profile-list small { display: block; margin-top: 3px; }
+.saved-search-action { margin: 14px 0; }
+.comparison-panel { margin-block: 18px; }
+.comparison-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.variant-card { display: grid; gap: 6px; justify-items: start; text-align: left; border-radius: 12px; }
+.comparison-detail { display: grid; gap: 16px; padding: 14px; margin-bottom: 14px; background: #f5f8fa; border-radius: 10px; }
+.itinerary-meta, .itinerary-day small { color: #466077; font-size: .88rem; }
+.itinerary-day { border: 1px solid #d9e6ee; padding: 11px; border-radius: 10px; margin: 0 0 8px; }
+.itinerary-day summary { font-weight: 700; cursor: pointer; }
+.itinerary-day ol { margin: 5px 0; padding-left: 20px; }
+.itinerary-day li { margin: 6px 0; }
+.itinerary-day small { display: block; }
+.place-button { background: transparent; color: #194f6a; padding: 3px 0; text-align: left; }
+.place-button[aria-pressed="true"] { text-decoration: underline; }
+.itinerary-map iframe { width: 100%; height: 310px; border: 1px solid #d9e6ee; border-radius: 10px; }
+@media (max-width: 760px) {
+  .profile-grid, .itinerary-grid, .comparison-grid, .comparison-detail { grid-template-columns: 1fr; }
+}
+
+
+.offer-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(10rem,auto); align-items:center;
+  gap:1rem; margin-top:.65rem; padding:1rem; background:#fafcff; border:1px solid #dae6f2; border-radius:14px; }
+.offer-card[data-selected] { background:#f0f7ff; border-color:#89b9e8; }
+.offer-info { display:grid; gap:.35rem; overflow-wrap:anywhere; }
+.offer-info > strong { font-size:1rem; }
+.offer-info > span:not(.offer-price), .offer-info small { color:#536980; font-size:.82rem; }
+.offer-price { font-weight:750; color:#123c68; font-size:1.12rem; }
+.offer-actions { display:flex; gap:.5rem; flex-wrap:wrap; justify-content:flex-end; max-width:24rem; }
+.offer-actions form { margin:0; }
+.offer-actions :is(.offer-link,.offer-pick) { display:inline-flex; justify-content:center; align-items:center;
+  box-sizing:border-box; min-height:42px; padding:.55rem .85rem; border:1px solid #b9d3eb; border-radius:10px;
+  background:white; color:#175e9e; font:inherit; font-size:.88rem; font-weight:650; text-decoration:none; cursor:pointer; }
+.offer-actions .offer-pick { background:#176bc1; color:white; border-color:#176bc1; }
+.offer-actions .offer-pick:disabled { color:#145f47; border-color:#a9d8c6; background:#e4f4ee; opacity:1; cursor:default; }
+.offer-actions .offer-link:hover { background:#e9f3ff; }
+.offer-actions .offer-pick:hover:enabled { background:#10599f; }
+.ticket-fare { display:block; color:#425b73; font-size:.85rem; margin:.25rem 0 .65rem; }
+.ticket-fare a { color:#165c9c; }
+@media(max-width:650px){ .offer-card { grid-template-columns:1fr; } .offer-actions { justify-content:flex-start; max-width:none; } }
