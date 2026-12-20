@@ -59,48 +59,58 @@ Nie każdy element nazwany „agentem” wykonuje zapytanie do LLM: część zad
 
 Najważniejsze moduły znajdują się w `backend/app/` (API, grafy, ranking, planowanie, konta i zapisane podróże) oraz `frontend/src/` (formularze, eksplorator lotów, porównywarka, budżet i harmonogram).
 
-## 🚀 Uruchomienie lokalnie (Windows)
+## 🚀 Uruchomienie lokalnie (Windows i macOS)
+
+Projekt uruchamia się tak samo na **Windows** i **macOS** (a także Linux) za pomocą skryptu [`dev.py`](dev.py) w katalogu głównym. Skrypt korzysta tylko z biblioteki standardowej Pythona i sam dobiera ścieżki właściwe dla systemu (`.venv\Scripts` na Windows, `.venv/bin` na macOS).
+
+Jedyna różnica między systemami to sposób wywołania Pythona:
+
+| System | Polecenie |
+| --- | --- |
+| Windows (CMD / PowerShell) | `py dev.py <polecenie>` |
+| macOS / Linux (Terminal) | `python3 dev.py <polecenie>` |
 
 ### Wymagania
 
 - Python **3.12 lub 3.13**
-- Node.js (aktualna wersja LTS) i npm
-- Docker Desktop z działającym silnikiem Linux / WSL 2
+  - Windows: [python.org](https://www.python.org/downloads/) lub `winget install Python.Python.3.13`
+  - macOS: `brew install python@3.13`
+  - Jeśli domyślny `python3` / `py` ma inną wersję, nic nie szkodzi: `dev.py` sam znajdzie `python3.13` / `python3.12` (macOS) lub `py -3.13` / `py -3.12` (Windows) i użyje go do utworzenia środowiska.
+- Node.js (aktualna wersja LTS) i npm — Windows: [nodejs.org](https://nodejs.org), macOS: `brew install node`
+- Docker Desktop (Windows: silnik Linux / WSL 2; macOS: Apple Silicon lub Intel)
 - Klucz **SerpApi** do wyszukiwania lotów i hoteli
 - Opcjonalnie: klucz API modelu językowego (OpenAI lub Gemini) albo lokalny Ollama do przepływu tekstowego Coordinator / Planner
 
 ### 1. Sklonuj repozytorium
 
-```cmd
+```bash
 git clone https://github.com/TWOJ_LOGIN/TravelCrewAI.git
 cd TravelCrewAI
 ```
 
 Zastąp `TWOJ_LOGIN` nazwą właściciela repozytorium.
 
-### 2. Uruchom bazę danych i Redis
+### 2. Instalacja (jednorazowo)
+
+Windows:
 
 ```cmd
-docker compose up -d
-docker compose ps
+py dev.py setup
 ```
 
-Lokalne porty: PostgreSQL `127.0.0.1:5433`, Redis `127.0.0.1:6379`.
+macOS:
 
-### 3. Skonfiguruj backend
-
-W **CMD**:
-
-```cmd
-copy backend\.env.example backend\.env
-cd backend
-py -3.13 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+```bash
+python3 dev.py setup
 ```
 
-Jeżeli korzystasz z Pythona 3.12, zmień `-3.13` na `-3.12`.
+Polecenie `setup`:
 
-W pliku `backend/.env` ustaw przynajmniej `DATABASE_URL` i `SERPAPI_API_KEY`. Jeśli chcesz korzystać z tekstowego Coordinator/Planner, skonfiguruj także wybranego dostawcę LLM.
+- kopiuje `backend/.env.example` do `backend/.env` (jeśli plik jeszcze nie istnieje),
+- tworzy `backend/.venv` z Pythonem 3.12/3.13 i instaluje `backend/requirements.txt`,
+- instaluje zależności frontendu (`npm ci`).
+
+Następnie w pliku `backend/.env` ustaw przynajmniej `DATABASE_URL` i `SERPAPI_API_KEY`. Jeśli chcesz korzystać z tekstowego Coordinator/Planner, skonfiguruj także wybranego dostawcę LLM.
 
 ```dotenv
 DATABASE_URL=postgresql://travelcrew:travelcrew_dev_password@127.0.0.1:5433/travelcrew
@@ -112,29 +122,60 @@ OPENAI_API_KEY=
 
 To wyłącznie przykład konfiguracji developerskiej. Współdzielone środowiska wymagają własnych, silnych haseł i oddzielnych sekretów.
 
-Uruchom migracje oraz API:
+### 3. Uruchomienie
+
+Upewnij się, że Docker Desktop działa, a potem:
+
+Windows:
 
 ```cmd
-.venv\Scripts\python.exe -m app.migrate
-.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+py dev.py start
 ```
 
-### 4. Uruchom frontend
+macOS:
 
-W **drugim terminalu** (z katalogu głównego projektu):
-
-```cmd
-cd frontend
-npm ci
-npm run dev
+```bash
+python3 dev.py start
 ```
+
+`start` uruchamia PostgreSQL i Redis (`docker compose up -d`), wykonuje migracje, a następnie w jednym terminalu startuje backend FastAPI i frontend Vite. **Ctrl+C** zatrzymuje oba serwery (kontenery działają dalej; zatrzymasz je przez `dev.py stop`).
 
 - **Aplikacja:** http://127.0.0.1:5173
 - **Dokumentacja API:** http://127.0.0.1:8000/docs
 - **Status backendu:** http://127.0.0.1:8000/api/health
 - **Status bazy:** http://127.0.0.1:8000/api/health/db
 
-Serwer Vite przekazuje żądania `/api` do backendu FastAPI.
+Lokalne porty: PostgreSQL `127.0.0.1:5433`, Redis `127.0.0.1:6379`. Serwer Vite przekazuje żądania `/api` do backendu FastAPI.
+
+### Pozostałe polecenia `dev.py`
+
+| Polecenie | Działanie |
+| --- | --- |
+| `setup` | `.env`, `backend/.venv`, zależności backendu i frontendu |
+| `start` | baza + migracje + backend + frontend (`start --no-db` pomija Dockera i migracje) |
+| `db` | tylko PostgreSQL i Redis w Dockerze |
+| `migrate` | tylko migracje bazy |
+| `backend` | tylko API FastAPI z przeładowaniem (port 8000) |
+| `frontend` | tylko serwer Vite (port 5173) |
+| `test` | testy backendu i build frontendu |
+| `stop` | zatrzymuje kontenery bazy i Redisa |
+
+Backend i frontend można też uruchomić w dwóch osobnych terminalach: `dev.py backend` oraz `dev.py frontend`.
+
+<details>
+<summary>Uruchomienie ręczne, bez <code>dev.py</code></summary>
+
+| Krok | Windows (CMD) | macOS (Terminal) |
+| --- | --- | --- |
+| Baza i Redis | `docker compose up -d` | `docker compose up -d` |
+| Plik `.env` | `copy backend\.env.example backend\.env` | `cp backend/.env.example backend/.env` |
+| Środowisko | `cd backend` → `py -3.13 -m venv .venv` | `cd backend` → `python3.13 -m venv .venv` |
+| Zależności | `.venv\Scripts\python.exe -m pip install -r requirements.txt` | `.venv/bin/python -m pip install -r requirements.txt` |
+| Migracje | `.venv\Scripts\python.exe -m app.migrate` | `.venv/bin/python -m app.migrate` |
+| API | `.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000` | `.venv/bin/python -m uvicorn app.main:app --reload --port 8000` |
+| Frontend (drugi terminal, z katalogu głównego) | `cd frontend` → `npm ci` → `npm run dev` | `cd frontend` → `npm ci` → `npm run dev` |
+
+</details>
 
 ## 🔐 Konfiguracja i bezpieczeństwo
 
@@ -156,20 +197,11 @@ Serwer Vite przekazuje żądania `/api` do backendu FastAPI.
 
 ## 🧪 Testowanie
 
-Backend (w katalogu `backend`):
+Windows: `py dev.py test` · macOS: `python3 dev.py test`
 
-```cmd
-.venv\Scripts\python.exe -m compileall -q app tests
-.venv\Scripts\python.exe -m pytest -q
-```
+Polecenie wykonuje `compileall` i `pytest` w katalogu `backend`, a następnie `npm run build` we frontendzie. Ręcznie (w katalogu `backend`): `.venv\Scripts\python.exe -m pytest -q` (Windows) lub `.venv/bin/python -m pytest -q` (macOS).
 
 Testy dostawców wykorzystują dane symulowane. Testy integracyjne wymagające PostgreSQL korzystają z **oddzielnej bazy testowej** wskazanej przez `TRAVELCREW_TEST_DATABASE`; bez niej część testów może zostać pominięta. Nie ustawiaj jej na swojej bazie developerskiej.
-
-Frontend (w katalogu `frontend`):
-
-```cmd
-npm run build
-```
 
 ## 📂 Struktura projektu
 
@@ -188,6 +220,7 @@ TravelCrewAI/
 ├── frontend/
 │   └── src/                 # React, formularze i widoki wyników
 ├── infra/                   # Schemat i migracje SQL
+├── dev.py                   # Uruchamianie na Windows i macOS
 ├── docker-compose.yml
 └── README.md
 ```
