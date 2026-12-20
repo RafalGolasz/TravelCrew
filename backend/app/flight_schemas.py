@@ -67,6 +67,7 @@ class CalendarResponse(BaseModel):
     min_nights: int | None = None
     max_nights: int | None = None
     mode: Literal["calendar", "exact"] = "calendar"
+    transport: Literal["flight", "car", "train"] = "flight"
     warning: str | None = None
 
 

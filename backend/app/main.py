@@ -17,6 +17,7 @@ from .schemas import PlanRequest, PlanResponse, TravelRequirements, find_missing
 from . import search_store
 from .accounts import router as accounts_router, trusted_web_origins
 from .flights import router as flights_router
+from .ground import router as ground_router
 from .profiles import router as profile_router
 from .comparisons import router as comparisons_router
 from .trips import SelectedOffers, resolve_offers, router as trips_router
@@ -77,6 +78,7 @@ class ProviderRequestsHeader:
 
 app.add_middleware(ProviderRequestsHeader)
 app.include_router(flights_router)
+app.include_router(ground_router)
 app.include_router(trips_router)
 app.include_router(profile_router)
 app.include_router(accounts_router)

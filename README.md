@@ -11,6 +11,7 @@ Projekt rozwijany jest przez pięcioosobowy zespół. Wykorzystuje **React + Typ
 ## ✨ Funkcjonalności
 
 - **Wyszukiwanie lotów** — połączenia w obie strony, informacje o cenach, godzinach i przesiadkach oraz opcje przejścia do sprzedawcy, jeśli są dostępne.
+- **Dojazd samochodem lub pociągiem** — zamiast lotu można wybrać samochód (trasa z OpenStreetMap/OSRM, szacowany koszt paliwa dla całej grupy oraz winiety w krajach na trasie: Austria, Czechy, Słowacja, Słowenia, Bułgaria według cen operatorów, a dla Węgier, Szwajcarii i Rumunii informacja, że winieta jest wymagana; płatne odcinki autostrad, np. A4 Katowice–Kraków, są sygnalizowane bez wyceny) albo pociąg (rozkład z Google Maps przez SerpApi). Google nie podaje cen biletów kolejowych, więc cenę można wpisać jako szacunek; w budżecie jest ona oznaczona jako szacunek, a nie cena ze źródła.
 - **Elastyczne terminy podróży** — kalendarz cen dla wybranego miesiąca i długości pobytu, pozwalający znaleźć korzystniejsze daty.
 - **Wyszukiwanie hoteli** — zestawianie propozycji zakwaterowania i dostępnych ofert sprzedawców.
 - **Porównanie wariantów podróży** — profile *ekonomiczny*, *zrównoważony* i *komfortowy*, oceniane według kosztu, wygody i dostępnych danych.
@@ -30,8 +31,8 @@ Projekt rozwijany jest przez pięcioosobowy zespół. Wykorzystuje **React + Typ
 | Logika agentowa | LangGraph; konfigurowalne modele językowe w przepływie Coordinator / Planner |
 | Baza danych | PostgreSQL 17, PostGIS |
 | Cache i dane tymczasowe | Redis 7 |
-| Integracja ofert | SerpApi — Google Flights, Flights Calendar, Google Hotels |
-| Dane lokalne | OpenStreetMap / Overpass, Open-Meteo, OSRM i źródła wydarzeń |
+| Integracja ofert | SerpApi — Google Flights, Flights Calendar, Google Hotels, Google Maps Directions (pociągi) |
+| Dane lokalne | OpenStreetMap / Overpass, Open-Meteo, OSRM, źródła wydarzeń, granice państw Natural Earth (domena publiczna), kursy walut NBP |
 | Infrastruktura | Docker Compose, Git |
 | Testy | pytest, TypeScript, build Vite |
 
@@ -213,6 +214,8 @@ TravelCrewAI/
 │   │   ├── planning.py      # Planowanie i porównanie podróży
 │   │   ├── ranking.py       # Ocena wariantów
 │   │   ├── flights.py       # Wyszukiwanie lotów i hoteli
+│   │   ├── ground.py        # Dojazd samochodem i pociągiem
+│   │   ├── tolls.py         # Winiety i płatne odcinki (ceny do aktualizacji co rok)
 │   │   └── trips.py         # Zapis, wersjonowanie i odświeżanie
 │   ├── tests/               # Testy backendu
 │   ├── requirements.txt

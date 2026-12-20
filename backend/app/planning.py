@@ -104,14 +104,23 @@ async def local_context(state: ComparisonState) -> dict:
 
 def budget_for(chosen, requirements, days=()):
     from .planning_models import CostCategory
-    names = {"flight":"lot", "hotel":"nocleg", "local":"transport lokalny", "tickets":"atrakcje",
+    from .offers import offer_category
+    names = {"transport":"dojazd", "hotel":"nocleg", "local":"transport lokalny", "tickets":"atrakcje",
              "food":"wyżywienie", "other":"pozostałe wydatki"}
     amounts = {}
+    offer_estimates = {}
     unknown = set(names)
     for offer in chosen:
-        if offer.price is not None and offer.currency == requirements.currency:
-            amounts[offer.kind] = Decimal(str(offer.price))
-            unknown.discard(offer.kind)
+        if offer.currency != requirements.currency:
+            continue
+        category = offer_category(offer.kind)
+        if offer.price is not None:
+            amounts[category] = Decimal(str(offer.price))
+            unknown.discard(category)
+        elif offer.estimated_price is not None:
+            # Np. paliwo albo bilet kolejowy wpisany przez użytkownika: szacunek, nie cena sprzedawcy.
+            offer_estimates[category] = Decimal(str(offer.estimated_price))
+            unknown.discard(category)
     travelers = requirements.travelers or 1
     ticket_complete = True
     has_ticket = False
@@ -137,6 +146,7 @@ def budget_for(chosen, requirements, days=()):
     if has_ticket and ticket_complete:
         unknown.discard("tickets")
     estimates = {k:v*travelers for k,v in requirements.estimates_per_person.items()}
+    estimates.update(offer_estimates)
     known = sum(amounts.values(), Decimal(0))
     estimated = sum(estimates.values(), Decimal(0))
     limit = Decimal(str(requirements.budget_amount))
@@ -159,9 +169,9 @@ def optimize(state: ComparisonState) -> dict:
     notices = list(state.get("notices", []))
     identities = {(f.journey_key or f.id if f else None, h.journey_key or h.id if h else None) for f,h in pairs}
     if len(identities) == 1:
-        notices.append("Ograniczona pula ofert. Dostępna jest najwyżej jedna kombinacja lotu i hotelu.")
+        notices.append("Ograniczona pula ofert. Dostępna jest najwyżej jedna kombinacja dojazdu i hotelu.")
     elif len({tuple(o.journey_key or o.id for o in v.offers) for v in variants}) < len(variants):
-        notices.append("Część wariantów wybrała ten sam lot i hotel spośród dostępnych ofert.")
+        notices.append("Część wariantów wybrała ten sam dojazd i hotel spośród dostępnych ofert.")
     return {"variants": variants, "notices": notices}
 
 

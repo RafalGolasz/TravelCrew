@@ -3,6 +3,8 @@ import './flight-explorer.css';
 import { startWorkflow, requestJson } from './api';
 import type { SavedSearch } from './Profile';
 import Offer, { type Quote } from './Offers';
+import GroundOptions, { type GroundResult } from './GroundOptions';
+import { TRANSPORT_LABELS, type TransportKind } from './tripResults';
 
 export type TravelRequirements = {
   destination_city?: string | null;
@@ -42,6 +44,7 @@ export type CalendarResult = {
   min_nights?: number | null;
   max_nights?: number | null;
   mode?: 'calendar' | 'exact';
+  transport?: TransportKind;
   items: CalendarItem[];
   warning?: string;
   archive?: {
@@ -159,6 +162,9 @@ function getCity(text: string | null) {
   return CITY_BY_AIRPORT[codeFor(text) ?? ''] ?? (/^[A-Z]{3}$/.test(text) ? '' : text.replace(/\s*\([A-Z]{3}\)\s*/g, '').trim());
 }
 
+/** Orientacyjna cena litra benzyny, tylko jako wartość startowa formularza. */
+const FUEL_PRICE: Record<string, string> = { PLN: '6.20', EUR: '1.75', USD: '1.00' };
+
 function message(reason: unknown, fallback: string) {
   return reason instanceof Error ? reason.message : fallback;
 }
@@ -175,6 +181,11 @@ function nextMonth() {
 
 export default function FlightExplorer({ requirements, compareAlternatives, onCandidates, onChoose, disabled, restored, canSave, onSignIn, onSearch, selectedOfferIds }: Props) {
   const [mode, setMode] = useState<'calendar' | 'exact'>('exact');
+  const [travel, setTravel] = useState<TransportKind>('flight');
+  const [fuelConsumption, setFuelConsumption] = useState('7');
+  const [fuelPrice, setFuelPrice] = useState(FUEL_PRICE.PLN);
+  const [ground, setGround] = useState<GroundResult | null>(null);
+  const byAir = travel === 'flight';
   const [departureDate, setDepartureDate] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [exactResult, setExactResult] = useState(false);
@@ -212,8 +223,9 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
 
   useEffect(() => {
     if (!requirements) return;
-    const departure = codeFor(requirements.origin);
-    const arrival = codeFor(requirements.destination);
+    // Kody lotnisk tylko dla lotów; samochód i pociąg szukają po nazwie miasta.
+    const departure = byAir ? codeFor(requirements.origin) : requirements.origin;
+    const arrival = byAir ? codeFor(requirements.destination) : requirements.destination;
     if (departure) setOrigin(departure);
     if (arrival) setDestination(arrival);
     if (requirements.destination) setCity(current => current || getCity(requirements.destination));
@@ -248,6 +260,8 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
     const exact = restored.mode === 'exact';
     setHistorical(true);
     setExactResult(exact);
+    setTravel(restored.transport ?? 'flight');
+    setGround(null);
     setMode(exact ? 'exact' : 'calendar');
     setCalendar(restored);
     setOrigin(restored.origin_iata);
@@ -334,9 +348,58 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
     }
   }
 
+  function resetResults() {
+    setCalendar(null); setSelected(null); setHistorical(false); setSavedSearch(null);
+    setFlightDetails(null); setReturns(null); setHotels(null); setQuotes(null); setGround(null);
+  }
+
+  async function searchGround() {
+    const from = origin.trim();
+    const to = destination.trim();
+    if (from.length < 2 || to.length < 2 || from.toLowerCase() === to.toLowerCase()) {
+      setError('Wpisz dwa różne miasta: miejsce wyjazdu i cel podróży.'); return;
+    }
+    const hotelCity = city.trim() || to;
+    if (!departureDate || !returnDate || returnDate <= departureDate) {
+      setError('Wpisz datę powrotu późniejszą od daty wyjazdu.'); return;
+    }
+    if (travel === 'car' && !(Number(fuelPrice) > 0 && Number(fuelConsumption) > 0)) {
+      setError('Podaj spalanie i cenę paliwa, aby oszacować koszt przejazdu.'); return;
+    }
+    startWorkflow();
+    setBusy('exact'); setError(''); setFlightError(''); setHotelError('');
+    resetResults();
+    setSearchCity(hotelCity);
+    setCity(hotelCity);
+    onSearch({ origin: from, destination: to, destination_city: hotelCity, travelers: adults, currency, strict_budget: strict, budget_amount: Number(budget),
+      estimates_per_person: Object.fromEntries(Object.entries(estimates).filter(([,v]) => v !== '')),
+      departure_date: departureDate, return_date: returnDate,
+      preferred_month: departureDate.slice(0, 7), month: Number(departureDate.slice(5, 7)), duration_days: null,
+      interests: parseTags(interests), constraints: parseTags(constraints) });
+    try {
+      const { data, requests: groundCalls } = await requestJson<GroundResult>('/api/ground/search', {
+        mode: travel, origin: from, destination: to, departure_date: departureDate, return_date: returnDate, adults, currency,
+        ...(travel === 'car' ? { fuel_consumption: Number(fuelConsumption), fuel_price: Number(fuelPrice) } : {}),
+      });
+      setGround(data);
+      setCalendar(data.session);
+      setExactResult(true);
+      const term = data.session.items[0];
+      setSelected(term);
+      if (data.car) onCandidates([choice(data.session, term, data.car, hotelCity)]);
+      try {
+        const hotelsResult = await requestJson<HotelComparison>('/api/flights/compare-hotels', { search_id: data.session.search_id, city: hotelCity });
+        setHotels(hotelsResult.data);
+        setRequests(groundCalls + hotelsResult.requests);
+      } catch (e) { setHotelError(message(e, 'Nie udało się pobrać noclegów.')); setRequests(groundCalls); }
+    } catch (e) { setError(message(e, 'Nie udało się wyszukać dojazdu.')); }
+    finally { setBusy(null); }
+  }
+
   async function searchCalendar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (overLimit) return;
+    if (!byAir) { await searchGround(); return; }
     if (mode === 'calendar' && !validLengthRange) {
       setError('Wybierz do trzech długości pobytu lub potwierdź czwarte zapytanie.'); return;
     }
@@ -357,8 +420,7 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
     const travelMonth = exact ? departureDate.slice(0, 7) : month;
     const base = { origin_iata: from, destination_iata: to, adults, currency };
     setBusy(exact ? 'exact' : 'calendar'); setError(''); setFlightError(''); setHotelError('');
-    setCalendar(null); setSelected(null); setHistorical(false); setSavedSearch(null);
-    setFlightDetails(null); setReturns(null); setHotels(null); setQuotes(null);
+    resetResults();
     setSearchCity(hotelCity);
     setCity(hotelCity);
     onSearch({ origin: from, destination: to, destination_city: hotelCity, travelers: adults, currency, strict_budget: strict, budget_amount: Number(budget),
@@ -476,10 +538,10 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
     finally { setBusy(null); }
   }
 
-  function choice(source: CalendarResult, item: CalendarItem, quote?: Quote): FlightChoice {
+  function choice(source: CalendarResult, item: CalendarItem, quote?: Quote, hotelCity = searchCity): FlightChoice {
     return { departure_date: item.departure_date, return_date: item.return_date,
       origin_iata: source.origin_iata, destination_iata: source.destination_iata,
-      travelers: source.adults, currency: source.currency, quote, hotelCity: searchCity };
+      travelers: source.adults, currency: source.currency, quote, hotelCity };
   }
 
   function choose(item: CalendarItem, quote?: Quote) {
@@ -487,33 +549,48 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
   }
 
   return <section className="fx" id="flight-explorer">
-    <div className="fx-heading"><div><h2>Dane podróży</h2><p>Wyszukiwanie ofert przez Google Flights i Google Hotels.</p></div></div>
+    <div className="fx-heading"><div><h2>Dane podróży</h2><p>{byAir ? 'Wyszukiwanie ofert przez Google Flights i Google Hotels.'
+      : travel === 'car' ? 'Trasa samochodowa z OpenStreetMap, szacowany koszt paliwa i hotele z Google Hotels.'
+      : 'Rozkład pociągów z Google Maps i hotele z Google Hotels.'}</p></div></div>
     <form className="fx-form" onSubmit={searchCalendar}>
       <fieldset disabled={disabled || busy !== null}>
       <div className="fx-fields">
-        <label>Lotnisko wylotu<input value={origin} onChange={e=>setOrigin(e.target.value)} list="airport-options"
-          placeholder="Np. Katowice (KTW)" maxLength={100} required/></label>
-        <label>Lotnisko docelowe<input value={destination} onChange={e=>{
-          setDestination(e.target.value); setCity(getCity(e.target.value));
-        }} list="airport-options" placeholder="Np. Rzym (FCO)" maxLength={100} required/></label>
+        <label>Środek transportu<select value={travel} onChange={e=>{
+          const next = e.target.value as TransportKind;
+          setTravel(next); resetResults(); setError('');
+          if (next !== 'flight') { setMode('exact'); setOrigin(current => getCity(current) || current); setDestination(current => getCity(current) || current); }
+        }}>{(Object.keys(TRANSPORT_LABELS) as TransportKind[]).map(kind => <option key={kind} value={kind}>{TRANSPORT_LABELS[kind]}</option>)}</select></label>
+        <label>{byAir ? 'Lotnisko wylotu' : 'Miejsce wyjazdu'}<input value={origin} onChange={e=>setOrigin(e.target.value)} list={byAir ? 'airport-options' : 'city-options'}
+          placeholder={byAir ? 'Np. Katowice (KTW)' : 'Np. Katowice'} maxLength={100} required/></label>
+        <label>{byAir ? 'Lotnisko docelowe' : 'Cel podróży'}<input value={destination} onChange={e=>{
+          setDestination(e.target.value); setCity(byAir ? getCity(e.target.value) : e.target.value);
+        }} list={byAir ? 'airport-options' : 'city-options'} placeholder={byAir ? 'Np. Rzym (FCO)' : 'Np. Kraków'} maxLength={100} required/></label>
         <datalist id="airport-options">{Object.entries(CITY_BY_AIRPORT).map(([code, name]) =>
           <option key={code} value={name + ' (' + code + ')'} />)}</datalist>
+        <datalist id="city-options">{[...new Set(Object.values(CITY_BY_AIRPORT))].map(name => <option key={name} value={name} />)}</datalist>
         <label>Miasto noclegu<input value={city} onChange={e=>setCity(e.target.value)} placeholder="Np. Rzym" maxLength={100} required/></label>
-        <label>Termin<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
-          <option value="exact">Dokładne daty</option><option value="calendar">Cały miesiąc</option>
+        <label>Termin<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)} disabled={!byAir}>
+          <option value="exact">Dokładne daty</option>{byAir && <option value="calendar">Cały miesiąc</option>}
         </select></label>
         {mode === 'calendar' ? <>
           <label>Miesiąc wyjazdu<input type="month" value={month} onChange={e=>setMonth(e.target.value)} required/></label>
           <label>Minimum nocy<input type="number" value={minNights} min={1} max={21} onChange={e=>{ const n=Number(e.target.value); setMinNights(n); setMaxNights(current=>Math.max(n,Math.min(current,n+3))); }} required/></label>
           <label>Maksimum nocy<input type="number" value={maxNights} min={minNights} max={Math.min(21,minNights+3)} onChange={e=>setMaxNights(Number(e.target.value))} required/></label>
         </> : <>
-          <label>Wylot<input type="date" value={departureDate} onChange={e=>setDepartureDate(e.target.value)} required/></label>
+          <label>{byAir ? 'Wylot' : 'Wyjazd'}<input type="date" value={departureDate} onChange={e=>setDepartureDate(e.target.value)} required/></label>
           <label>Powrót<input type="date" value={returnDate} onChange={e=>setReturnDate(e.target.value)} required/></label>
         </>}
         <label>Liczba dorosłych<input type="number" value={overLimit ? (requirements?.travelers ?? '') : adults} min={1} max={8} disabled={overLimit} onChange={e=>setAdults(Number(e.target.value))} required/></label>
         <label>Budżet całej grupy<input type="number" value={budget} onChange={e=>setBudget(e.target.value)}
           min={1} step="0.01" required placeholder="Np. 4000"/></label>
-        <label>Waluta<select value={currency} onChange={e=>setCurrency(e.target.value)}><option>PLN</option><option>EUR</option><option>USD</option></select></label>
+        <label>Waluta<select value={currency} onChange={e=>{
+          if (fuelPrice === FUEL_PRICE[currency]) setFuelPrice(FUEL_PRICE[e.target.value]);
+          setCurrency(e.target.value);
+        }}><option>PLN</option><option>EUR</option><option>USD</option></select></label>
+        {travel === 'car' && <>
+          <label>Spalanie (l/100 km)<input type="number" min="0.1" max="30" step="0.1" value={fuelConsumption} onChange={e=>setFuelConsumption(e.target.value)} required/></label>
+          <label>Cena paliwa ({currency}/l)<input type="number" min="0.01" max="100" step="0.01" value={fuelPrice} onChange={e=>setFuelPrice(e.target.value)} required/></label>
+        </>}
       </div>
       <label className="budget-toggle"><input type="checkbox" checked={strict} onChange={e => setStrict(e.target.checked)} /> Budżet nieprzekraczalny</label>
       <details><summary>Szacowane dodatkowe wydatki na osobę za cały pobyt</summary>
@@ -534,12 +611,13 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
       <div className="fx-form-actions">
         {mode === 'calendar' && <p>Maksymalnie {Math.max(0,requestCount)} zapytań kalendarza, po jednym na długość pobytu.</p>}
         <button disabled={overLimit || (mode === 'calendar' && !validLengthRange)} type="submit">
-          {busy === 'exact' ? 'Szukam lotów i noclegów…' : busy === 'calendar' ? 'Sprawdzam daty…' : mode === 'exact' ? 'Szukaj lotów i noclegów' : 'Sprawdź ceny w całym miesiącu'}
+          {!byAir ? (busy === 'exact' ? 'Szukam dojazdu i noclegów…' : travel === 'car' ? 'Wyznacz trasę i szukaj noclegów' : 'Szukaj pociągów i noclegów')
+            : busy === 'exact' ? 'Szukam lotów i noclegów…' : busy === 'calendar' ? 'Sprawdzam daty…' : mode === 'exact' ? 'Szukaj lotów i noclegów' : 'Sprawdź ceny w całym miesiącu'}
         </button>
       </div>
       </fieldset>
     </form>
-    {busy === 'exact' && <p role="status">Pobieram loty i noclegi dla wybranych dat.</p>}
+    {busy === 'exact' && <p role="status">Pobieram {byAir ? 'loty' : 'dojazd'} i noclegi dla wybranych dat.</p>}
     {error && <p className="fx-error" role="alert">⚠ {error}</p>}
     {requests !== null && <p role="status">Ostatnia operacja wysłała {requests} zapytań HTTP do SerpApi.</p>}
     {calendar && <div className="saved-search-action">
@@ -569,6 +647,9 @@ export default function FlightExplorer({ requirements, compareAlternatives, onCa
       {cheapestForDay.length ? <div className="fx-candidates">{cheapestForDay.map((item,i)=><button type="button" key={`${item.departure_date}:${item.nights}`} onClick={()=>selectDay(item)} className={`fx-candidate ${selected?.departure_date===item.departure_date&&selected.nights===item.nights?'selected':''}`}><span className="fx-position">{i+1}</span><span className="fx-candidate-dates"><strong>{localDay(item.departure_date)} – {localDay(item.return_date)}</strong><small>{item.nights} nocy</small></span><strong className="fx-candidate-price">{money(item.price, calendar.currency)}</strong></button>)}</div> : <p className="fx-disclaimer">{calendar.warning ?? 'Nie znaleziono cen. Spróbuj innego lotniska lub terminu.'}</p>}
       </>}
       {selected && <div className="fx-selected"><div><span>Wybrany termin</span><h4>{localDay(selected.departure_date, true)} – {localDay(selected.return_date, true)}</h4><p>{selected.nights} nocy · {selected.price != null && money(selected.price, calendar.currency) + ' w kalendarzu'}</p></div><div className="fx-selected-actions">{!exactResult && !historical && <button type="button" className="fx-secondary" onClick={fetchDetails}>Sprawdź loty</button>}{(!exactResult || historical) && <button type="button" onClick={()=>choose(selected)}>Użyj dat w planie</button>}</div></div>}
+      {ground && selected && !historical && <GroundOptions key={ground.session.search_id} result={ground} busy={busy !== null}
+        selectedOfferIds={selectedOfferIds} onChoose={quote => { onCandidates([choice(ground.session, selected, quote)]); choose(selected, quote); }} />}
+      {calendar.transport && calendar.transport !== 'flight' && historical && <p role="status">Archiwalne wyszukiwanie: {TRANSPORT_LABELS[calendar.transport].toLowerCase()} {calendar.origin_iata} → {calendar.destination_iata}.</p>}
       {flightError && <div className="fx-more"><h4>Loty</h4><p className="fx-error" role="alert">{flightError}</p>
         <button type="button" className="fx-secondary" onClick={fetchDetails}>Ponów wyszukiwanie lotów</button></div>}
       {flightDetails && <div className="fx-more"><div className="fx-more-header"><div><h4>Połączenia wylotowe</h4><p>Zweryfikowane osobnym zapytaniem. Wyszukiwanie i ranking dotyczą tylko wybranego terminu.</p></div><select aria-label="Sortowanie połączeń" value={sortFlights} onChange={e=>setSortFlights(e.target.value as 'quality'|'price')}><option value="quality">Najwygodniejsze</option><option value="price">Najtańsze</option></select></div>

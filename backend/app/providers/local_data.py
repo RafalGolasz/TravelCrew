@@ -5,13 +5,14 @@ from html import unescape
 import json
 import os
 import re
+import unicodedata
 from datetime import date, datetime, timedelta
 
 import httpx
 from pydantic import ValidationError
 
 from .. import search_store
-from ..planning_models import Admission, Destination, Forecast, Leg, LocalEvent, Place
+from ..planning_models import Admission, Destination, Forecast, Leg, LocalEvent, Place, Point
 
 GEOCODER = "https://geocoding-api.open-meteo.com/v1/search"
 OVERPASS = "https://overpass-api.de/api/interpreter"
@@ -70,17 +71,39 @@ async def destination(client: httpx.AsyncClient, text: str) -> Destination | Non
         country = region.strip().upper() if len(region.strip()) == 2 else ""
     if len(name) < 2:
         return None
-    params = {"name": name, "language": "en", "count": 5}
+    # Polskie nazwy (Rzym, Wiedeń, Mediolan) geokoder rozpoznaje tylko z language=pl;
+    # z "en" zwracał np. wieś Rzym na Podkarpaciu albo dzielnicę "Warszawa" w Ohio.
+    params = {"name": name, "language": "pl", "count": 10}
     if country:
         params["countryCode"] = country
     raw = await fetch(client, GEOCODER, params, 86400)
-    for result in raw.get("results") or []:
+    for result in best_matches(name, raw.get("results") or []):
         try:
             return Destination(name=result["name"], country=result.get("country") or "",
                                lat=result["latitude"], lon=result["longitude"])
         except (KeyError, TypeError, ValidationError):
             continue
     return None
+
+
+def plain(text: str) -> str:
+    """Nazwa bez wielkich liter i znaków diakrytycznych: "Kraków" == "krakow"."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold().replace("ł", "l"))
+    return "".join(char for char in decomposed if not unicodedata.combining(char)).strip()
+
+
+def best_matches(query: str, results: list) -> list[dict]:
+    """Najpierw miejscowości o tej samej nazwie, potem największe (stolice przed wsiami o tej nazwie)."""
+    wanted = plain(query)
+
+    def rank(item):
+        index, result = item
+        name = plain(str(result.get("name") or ""))
+        populated = str(result.get("feature_code") or "").startswith("PPL")
+        population = result.get("population") if isinstance(result.get("population"), (int, float)) else 0
+        return (name != wanted, not populated, -population, index)
+
+    return [result for _, result in sorted(enumerate(r for r in results if isinstance(r, dict)), key=rank)]
 
 
 async def places(client: httpx.AsyncClient, center: Destination) -> list[Place]:
@@ -183,6 +206,16 @@ async def weather(client: httpx.AsyncClient, center: Destination, start: date, e
         except ValidationError:
             continue
     return forecasts
+
+
+async def driving_route(client: httpx.AsyncClient, start: Point, end: Point) -> dict | None:
+    """Pełna trasa samochodowa z odcinkami (numery dróg, geometria) do analizy winiet."""
+    base = os.getenv("OSRM_DRIVING_URL") or "https://routing.openstreetmap.de/routed-car"
+    raw = await fetch(client, f"{base.rstrip('/')}/route/v1/driving/{start.lon},{start.lat};{end.lon},{end.lat}",
+                      {"overview": "false", "steps": "true", "geometries": "geojson"}, 86400, rate_key="osrm")
+    if raw.get("code") != "Ok" or not raw.get("routes"):
+        return None
+    return raw["routes"][0]
 
 
 async def route(client: httpx.AsyncClient, start: Place, end: Place, mode: str) -> Leg | None:

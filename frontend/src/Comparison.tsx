@@ -63,7 +63,7 @@ export default function Comparison({ data, active, preview, onPreview, onApprove
         {changed && <><h3>Zmiana względem wariantu {LABELS[previous.id].toLowerCase()}</h3>
           <p>Różnica cen ze źródeł: {money(selected.budget.known_total - previous.budget.known_total, selected.budget.currency)}.</p>
           <p>{selected.offers.map(offer => offer.journey_key || offer.id).join() === previous.offers.map(offer => offer.journey_key || offer.id).join()
-            ? 'Te same oferty lotu i noclegu.' : 'Zmienia się wybór ofert lotniczych lub noclegowych.'}</p>
+            ? 'Te same oferty dojazdu i noclegu.' : 'Zmienia się wybór dojazdu lub noclegu.'}</p>
           {scheduleDiff && (scheduleDiff.added.length || scheduleDiff.removed.length ? <details>
             <summary>Zmiany harmonogramu · {scheduleDiff.added.length} dodanych, {scheduleDiff.removed.length} usuniętych</summary>
             <ul>{[...scheduleDiff.added.map(([key, stop]) => [key, stop, 'Dodano'] as const),

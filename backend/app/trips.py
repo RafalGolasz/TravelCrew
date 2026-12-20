@@ -10,7 +10,7 @@ from psycopg.types.json import Jsonb
 from . import search_store
 from .accounts import SignedIn, profile_id, require_json_write
 from .storage import connect, require_trip_access, storage_error
-from .offers import Quote, refresh_quote
+from .offers import Quote, offer_category, refresh_quote
 from .planning import budget_for, compare
 from .ranking import offer_pairs, rank_style
 from .planning_models import Comparison, OfferSummary, Style
@@ -61,11 +61,14 @@ async def resolve_offers(data, *, allow_alternatives: bool = False) -> list[dict
             raise HTTPException(422, "Wybrana oferta wygasła. Wyszukaj ją ponownie.")
         params = entry["target"]["params"]
         kind = entry["quote"]["kind"]
-        if not allow_alternatives and kind in kinds:
-            raise HTTPException(422, "Wybierz najwyżej jedną ofertę każdego rodzaju.")
+        if not allow_alternatives and offer_category(kind) in kinds:
+            raise HTTPException(422, "Wybierz najwyżej jeden dojazd i jeden nocleg.")
         if kind == "flight":
             route = [params["departure_id"], params["arrival_id"]]
             dates = [params["outbound_date"], params["return_date"]]
+        elif kind in ("car", "train"):
+            route = entry["target"]["trip_route"]
+            dates = [params["departure_date"], params["return_date"]]
         else:
             route = entry["target"]["trip_route"]
             dates = [params["check_in_date"], params["check_out_date"]]
@@ -73,7 +76,7 @@ async def resolve_offers(data, *, allow_alternatives: bool = False) -> list[dict
                 or dates != [str(data.departure_date), str(data.return_date)]
                 or params["adults"] != data.travelers or params["currency"] != data.currency):
             raise HTTPException(422, "Trasa, daty, waluta i skład grupy muszą odpowiadać wybranej ofercie.")
-        kinds.add(kind)
+        kinds.add(offer_category(kind))
         offers.append(entry)
     return offers
 

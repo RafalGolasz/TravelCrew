@@ -32,3 +32,13 @@
 .comparison-detail button:hover:enabled { background: #e0efff; border-color: #629ddd; }
 .page button:focus-visible { outline: 3px solid #2576cc; outline-offset: 3px; }
 #trip-itinerary { scroll-margin-top: 1rem; }
+
+/* Dojazd pociągiem: lista wyboru połączeń i pole ceny biletu */
+.fx-ground fieldset.fx-more{min-width:0;border:1px solid #e1e9f2;padding:20px}
+.fx-ground legend{padding:0}
+.fx-ground label.fx-flight{justify-content:flex-start;align-items:flex-start;cursor:pointer}
+.fx-ground label.fx-flight input{margin-top:3px;flex:none}
+.fx-ground .fx-flight-main{flex:1}
+.fx-ground .fx-ticket{display:grid;gap:6px;font-size:13px;font-weight:700;color:#233b56;max-width:420px}
+.fx-ground .fx-ticket input{border-radius:11px;border:1px solid #d2dfeb;padding:11px 12px;font:inherit}
+.fx-ground .fx-more>button{background:#206ecb;color:#fff;border:0;border-radius:11px;padding:12px 17px;font-weight:760;margin:4px 0 12px}

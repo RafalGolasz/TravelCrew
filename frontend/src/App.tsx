@@ -7,7 +7,7 @@ import AccountAccess from './AccountAccess';
 import Profile from './Profile';
 import Comparison, { type ComparisonData, type Style } from './Comparison';
 import './planning.css';
-import { budgetState } from './tripResults';
+import { budgetState, isTransport, offerCategory } from './tripResults';
 
 const LegacyPlan = lazy(async () => {
   const [{ default: Markdown }, { default: gfm }] = await Promise.all([import('react-markdown'), import('remark-gfm')]);
@@ -28,6 +28,12 @@ type SavedTrip = {
   versions: Array<{ version: number; created_at: string; plan: PlanResponse; offers: Quote[] }>;
 };
 const LAST_TRIP_KEY = 'travelcrew:last-trip';
+
+/** Porównuje trasę z planu z trasą wyniku: kod lotniska dla lotów, nazwa miasta dla samochodu i pociągu. */
+function samePlace(text: string | null | undefined, place: string) {
+  if (!text) return false;
+  return codeFor(text) === place || text.trim().toLowerCase() === place.trim().toLowerCase();
+}
 
 export default function App() {
   const readTab = () => window.location.hash === '#profil' ? 'profile' : 'plan';
@@ -154,14 +160,14 @@ export default function App() {
   }
 
   async function compareTrip(requirements: TravelRequirements, offers: Quote[]) {
-    const alternatives = candidates.current.filter(c => c.origin_iata === codeFor(requirements.origin)
-      && c.destination_iata === codeFor(requirements.destination) && c.departure_date === requirements.departure_date
+    const alternatives = candidates.current.filter(c => samePlace(requirements.origin, c.origin_iata)
+      && samePlace(requirements.destination, c.destination_iata) && c.departure_date === requirements.departure_date
       && c.return_date === requirements.return_date && c.travelers === requirements.travelers
       && c.currency === requirements.currency && c.hotelCity === requirements.destination_city);
     const ids = new Set(offers.map(offer => offer.id));
     if (!manual) {
-      for (const kind of ['flight', 'hotel']) {
-        const quotes = alternatives.map(c => c.quote).filter(q => q && q.kind === kind);
+      for (const category of ['transport', 'hotel']) {
+        const quotes = alternatives.map(c => c.quote).filter(q => q && offerCategory(q.kind) === category);
         const sorted = quotes.filter((q): q is Quote => !!q).sort((a,b) => (a.price ?? Infinity) - (b.price ?? Infinity));
         const seen = new Set<string>();
         const distinct = sorted.filter(q => {
@@ -213,7 +219,7 @@ export default function App() {
   const busy = storageBusy || comparing;
   const usableDraft = !!(draft?.origin && draft.destination && draft.departure_date && draft.return_date
     && draft.travelers && draft.budget_amount && draft.currency);
-  const hasOffers = ['flight', 'hotel'].every(kind => selectedOffers.some(offer => offer.kind === kind));
+  const hasOffers = ['transport', 'hotel'].every(category => selectedOffers.some(offer => offerCategory(offer.kind) === category));
   const saveable = ready && (!result?.comparison || result.selected_variant === preview);
 
   function applyFlightDates(flight: FlightChoice) {
@@ -222,8 +228,8 @@ export default function App() {
       month: null, duration_days: null, travelers: null, budget_amount: null,
       currency: 'PLN', interests: [], constraints: [],
     };
-    const originMatches = codeFor(initial.origin) === flight.origin_iata;
-    const destinationMatches = codeFor(initial.destination) === flight.destination_iata;
+    const originMatches = samePlace(initial.origin, flight.origin_iata);
+    const destinationMatches = samePlace(initial.destination, flight.destination_iata);
     const travelersMatch = initial.travelers === flight.travelers;
     if ((initial.travelers ?? 0) > 8) {
       setError('Wynik obejmuje do 8 osób. Skład grupy w planie został zachowany.');
@@ -238,8 +244,9 @@ export default function App() {
 
     const hotelCity = flight.quote?.city;
     const hotelAirport = codeFor(hotelCity ?? null);
-    if (hotelCity && hotelCity !== flight.hotelCity && hotelAirport !== flight.destination_iata && !window.confirm(
-      'Wyszukiwano hotel w miejscowości ' + hotelCity + ', a lot kończy się na lotnisku '
+    if (hotelCity && hotelCity !== flight.hotelCity && hotelAirport !== flight.destination_iata
+      && !samePlace(hotelCity, flight.destination_iata) && !window.confirm(
+      'Wyszukiwano hotel w miejscowości ' + hotelCity + ', a dojazd kończy się w miejscu '
         + flight.destination_iata + '. Dodać ten hotel do planu?'
     )) return;
 
@@ -248,7 +255,7 @@ export default function App() {
       && initial.currency === flight.currency && !saved;
     const offers = keepOffers ? selectedOffers : [];
     const quote = flight.quote;
-    const nextOffers = quote ? [...offers.filter(offer => offer.kind !== quote.kind), quote] : offers;
+    const nextOffers = quote ? [...offers.filter(offer => offerCategory(offer.kind) !== offerCategory(quote.kind)), quote] : offers;
     setSelectedOffers(nextOffers);
     setSaved(null);
     const updated: TravelRequirements = {
@@ -308,7 +315,7 @@ export default function App() {
       <div hidden={tab !== 'plan'}>
       <header className="intro">
         <div><h1>Zaplanuj <em>podróż.</em></h1>
-          <p className="lead">Wybierz trasę i daty, sprawdź loty i noclegi, a potem ułóż harmonogram.</p></div>
+          <p className="lead">Wybierz trasę, daty i środek transportu, sprawdź dojazd i noclegi, a potem ułóż harmonogram.</p></div>
       </header>
 
       <FlightExplorer key={workspaceId} requirements={draft ?? result?.requirements ?? null} compareAlternatives={!manual} onCandidates={items => { candidates.current = [...candidates.current, ...items]; }} onChoose={applyFlightDates} onSearch={startSearch}
@@ -351,11 +358,11 @@ export default function App() {
 
         {draft && !saved && <article className="panel">
           <h2>Plan podróży dzień po dniu</h2>
-          <p>{selectedOffers.some(o => o.kind === 'flight') ? 'Lot wybrany' : 'Wybierz lot'} · {selectedOffers.some(o => o.kind === 'hotel') ? 'Hotel wybrany' : 'Wybierz hotel'}</p>
+          <p>{selectedOffers.some(o => isTransport(o.kind)) ? 'Dojazd wybrany' : 'Wybierz dojazd'} · {selectedOffers.some(o => o.kind === 'hotel') ? 'Hotel wybrany' : 'Wybierz hotel'}</p>
           {!!draft.interests.length && <p>Zainteresowania: {draft.interests.join(', ')}</p>}
           <div className="plan-actions">
             <label>Oferty w wariantach<select value={manual ? 'manual' : 'pool'} disabled={busy} onChange={e => setManual(e.target.value === 'manual')}>
-              <option value="pool">Porównaj sprawdzone oferty</option><option value="manual">Zachowaj mój lot i hotel</option>
+              <option value="pool">Porównaj sprawdzone oferty</option><option value="manual">Zachowaj mój dojazd i hotel</option>
             </select></label>
             <label>Transport lokalny<select value={transport} onChange={event => setTransport(event.target.value as typeof transport)}>
               <option value="walking">Pieszo</option><option value="driving">Samochodem</option>
@@ -365,7 +372,7 @@ export default function App() {
             </button>
           </div>
           {!usableDraft ? <p>Wybierz konkretne daty pobytu.</p> : !hasOffers &&
-            <p>Możesz już ułożyć plan częściowy. Wybranie lotu i hotelu uruchomi planowanie automatycznie.</p>}
+            <p>Możesz już ułożyć plan częściowy. Wybranie dojazdu i hotelu uruchomi planowanie automatycznie.</p>}
         </article>}
 
         {result.comparison && <Comparison data={result.comparison}

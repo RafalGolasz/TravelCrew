@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from . import search_store
+from .tolls import CostLine
 from .providers.serpapi import SerpApiError, fetched_at, search_serpapi
 
 
@@ -29,6 +30,16 @@ class FlightSegment(BaseModel):
     airline: str
 
 
+TransportKind = Literal["flight", "car", "train"]
+TRANSPORT_KINDS: tuple[str, ...] = ("flight", "car", "train")
+GROUND_KINDS: tuple[str, ...] = ("car", "train")
+
+
+def offer_category(kind: str) -> str:
+    """Dojazd (lot, pociąg, samochód) albo nocleg: plan zawiera najwyżej jedną ofertę każdej kategorii."""
+    return "transport" if kind in TRANSPORT_KINDS else kind
+
+
 class Quote(BaseModel):
     journey_key: str | None = None
     outbound: list[FlightSegment] = Field(default_factory=list)
@@ -43,7 +54,7 @@ class Quote(BaseModel):
     address: str | None = None
     room: str | None = None
     id: str
-    kind: Literal["flight", "hotel"]
+    kind: Literal["flight", "hotel", "car", "train"]
     seller: str
     title: str | None = None
     price: float | None = Field(default=None, gt=0, allow_inf_nan=False)
@@ -60,6 +71,13 @@ class Quote(BaseModel):
     stops: int | None = None
     rating: float | None = None
     status: Literal["available", "unconfirmed"] = "available"
+    # Szacunek kosztu dla całej grupy (np. paliwo, cena biletu podana przez użytkownika).
+    # Nigdy nie jest traktowany jako cena potwierdzona przez sprzedawcę.
+    estimated_price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    distance_km: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    # Składniki szacunku (np. paliwo, winiety) i ostrzeżenia o kosztach, których nie wyceniamy.
+    cost_breakdown: list[CostLine] = Field(default_factory=list)
+    cost_warnings: list[str] = Field(default_factory=list)
 
 
 class QuoteResult(BaseModel):
@@ -235,6 +253,11 @@ async def list_quotes(target: dict, *, refresh: bool = False) -> QuoteResult:
 async def refresh_quote(entry: dict) -> dict:
     previous = Quote.model_validate(entry["quote"])
     params = entry["target"]["params"]
+    if previous.kind in GROUND_KINDS:
+        # Trasa i rozkład nie mają ceny sprzedawcy do odświeżenia; szacunek pozostaje bez zmian.
+        if date.fromisoformat(params["departure_date"]) < date.today():
+            raise HTTPException(422, "Termin zapisanej oferty już minął.")
+        return entry
     date_key = "outbound_date" if previous.kind == "flight" else "check_in_date"
     if date.fromisoformat(params[date_key]) < date.today():
         raise HTTPException(422, "Termin zapisanej oferty już minął.")

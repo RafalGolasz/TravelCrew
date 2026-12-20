@@ -1,5 +1,15 @@
-import type { BookingLink } from './Offers';
+import type { BookingLink, CostLine } from './Offers';
 export type Style = 'economic' | 'balanced' | 'comfort';
+export type TransportKind = 'flight' | 'car' | 'train';
+export type OfferKind = TransportKind | 'hotel';
+export const TRANSPORT_LABELS: Record<TransportKind, string> = { flight: 'Samolot', car: 'Samochód', train: 'Pociąg' };
+export function isTransport(kind: string): kind is TransportKind {
+  return kind === 'flight' || kind === 'car' || kind === 'train';
+}
+/** Plan ma najwyżej jeden dojazd (lot, pociąg lub samochód) i jeden nocleg. */
+export function offerCategory(kind: string): 'transport' | 'hotel' {
+  return isTransport(kind) ? 'transport' : 'hotel';
+}
 export type Point = { lat: number; lon: number };
 export type Admission = { terms: string; url: string; checked: string };
 export type Place = Point & { website?: string | null; price_level?: string | null; rating?: number | null; reviews?: number | null; admission?: Admission | null; free?: boolean | null; id: string; name: string; source?: string; category: string; kind: 'attraction' | 'food'; opening_hours: string | null };
@@ -11,7 +21,7 @@ export type Day = {
   weather: null | { max_temp: number | null; precipitation: number | null; code: number | null };
   note: string | null;
 };
-export type Offer = { id: string; kind: 'flight' | 'hotel'; title: string | null; seller: string; price: number | null; fetched_at: string;
+export type Offer = { id: string; kind: OfferKind; estimated_price?: number | null; distance_km?: number | null; cost_breakdown?: CostLine[]; cost_warnings?: string[]; title: string | null; seller: string; price: number | null; fetched_at: string;
   duration_minutes: number | null; stops: number | null; rating: number | null;
   currency?: string; source?:string; city?:string|null; address?:string|null; hotel_class?:number|null; journey_key?:string|null;
   latitude?:number|null; longitude?:number|null; room?:string|null; check_in?:string|null; check_out?:string|null;

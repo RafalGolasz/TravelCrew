@@ -4,6 +4,7 @@ import os
 from datetime import datetime
 from itertools import product
 
+from .offers import TRANSPORT_KINDS
 from .planning_models import Variant
 
 # Weights express priorities, not surcharges. Missing measurements cannot earn points.
@@ -15,8 +16,8 @@ WEIGHTS = {
     "comfort": dict(price=9, duration=18, stops=19, hours=11, location=12, rating=12,
                     standard=9, local=1, interests=4, feasibility=10),
 }
-LABELS = dict(price="koszt grupy", duration="czas lotów", stops="liczba przesiadek",
-              hours="godziny lotów", location="położenie względem centrum", rating="ocena gości",
+LABELS = dict(price="koszt grupy", duration="czas dojazdu", stops="liczba przesiadek",
+              hours="godziny podróży", location="położenie względem centrum", rating="ocena gości",
               standard="standard hotelu", local="wydatki na przejazdy", interests="zgodność z zainteresowaniami",
               feasibility="wykonalność programu")
 
@@ -54,7 +55,8 @@ def fit_program(days, flight):
 
 def measures(flight, hotel, budget, center, days, interests, fit):
     values = {}
-    if any(offer and offer.price is not None and offer.currency == budget.currency for offer in (flight, hotel)):
+    if any(offer and (offer.price is not None or offer.estimated_price is not None)
+           and offer.currency == budget.currency for offer in (flight, hotel)):
         values["price"] = -budget.projected_total
     if flight:
         if flight.duration_minutes is not None:
@@ -104,7 +106,7 @@ def rank_style(style, pairs, requirements, center, days, budget_for, pinned=None
         fitted, fit = programs[flight_id]
         budget = budget_for(chosen, requirements, fitted)
         raw = measures(flight, hotel, budget, center, fitted, requirements.interests, fit)
-        missing = sum(o.price is None or o.currency != budget.currency for o in chosen)
+        missing = sum((o.price is None and o.estimated_price is None) or o.currency != budget.currency for o in chosen)
         candidates.append((chosen, fitted, budget, raw, missing))
     bounds = {}
     for key in weights:
@@ -130,7 +132,7 @@ def rank_style(style, pairs, requirements, center, days, budget_for, pinned=None
         score = sum(weights[k]*v for k,v in scores.items())/denominator if denominator else None
         different = sorted((k for k in scores if bounds[k][1] > bounds[k][0] and scores[k] > 0),
                            key=lambda k: -weights[k]*scores[k])
-        flight = next((o for o in chosen if o.kind == "flight"), None)
+        flight = next((o for o in chosen if o.kind in TRANSPORT_KINDS), None)
         hotel = next((o for o in chosen if o.kind == "hotel"), None)
         evidence = {
             "price": f"Prognoza dla grupy wynosi {budget.projected_total:g} {budget.currency}." if budget.projected_total is not None else "",
@@ -150,5 +152,6 @@ def rank_style(style, pairs, requirements, center, days, budget_for, pinned=None
 
 
 def offer_pairs(offers):
-    return list(product([o for o in offers if o.kind == "flight"] or [None],
+    """Pary dojazd (lot, pociąg lub samochód) × nocleg."""
+    return list(product([o for o in offers if o.kind in TRANSPORT_KINDS] or [None],
                         [o for o in offers if o.kind == "hotel"] or [None]))
